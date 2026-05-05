@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  RIDER
+  DRIVER
+  ADMIN
+}
+
+enum RideStatus {
+  PENDING
+  ACCEPTED
+  DRIVER_ARRIVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum CabType {
+  ECONOMY
+  COMFORT
+  XL
+  PREMIUM
+}
+
+model User {
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  phone           String    @unique
+  passwordHash    String
+  role            UserRole  @default(RIDER)
+  avatarUrl       String?
+  rating          Float     @default(5.0)
+  totalRatings    Int       @default(0)
+  isVerified      Boolean   @default(false)
+  refreshToken    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  ridesAsRider    Ride[]        @relation("RiderRides")
+  driverProfile   DriverProfile?
+  payments        Payment[]
+  ratingsGiven    Rating[]      @relation("RaterRatings")
+  ratingsReceived Rating[]      @relation("RateeRatings")
+
+  @@index([email])
+  @@index([phone])
+}
+
+model DriverProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  licenseNumber   String   @unique
+  vehicleMake     String
+  vehicleModel    String
+  vehiclePlate    String   @unique
+  vehicleYear     Int
+  cabType         CabType  @default(ECONOMY)
+  vehicleColor    String
+  isOnline        Boolean  @default(false)
+  isApproved      Boolean  @default(false)
+  currentLat      Float?
+  currentLng      Float?
+  lastLocationAt  DateTime?
+  totalEarnings   Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  rides           Ride[]
+
+  @@index([isOnline])
+  @@index([isApproved])
+  @@index([cabType])
+}
+
+model Ride {
+  id                String         @id @default(cuid())
+  riderId           String
+  rider             User           @relation("RiderRides", fields: [riderId], references: [id])
+  driverId          String?
+  driver            DriverProfile? @relation(fields: [driverId], references: [id])
+  status            RideStatus     @default(PENDING)
+  cabType           CabType
+
+  pickupAddress     String
+  pickupLat         Float
+  pickupLng         Float
+
+  dropoffAddress    String
+  dropoffLat        Float
+  dropoffLng        Float
+
+  estimatedDistance Float
+  estimatedDuration Int
+  baseFare          Float
+  distanceFare      Float
+  surgeFactor       Float          @default(1.0)
+  totalFare         Float
+
+  actualDistance    Float?
+  actualDuration    Int?
+  actualFare        Float?
+
+  requestedAt       DateTime       @default(now())
+  acceptedAt        DateTime?
+  arrivedAt         DateTime?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  cancelledAt       DateTime?
+  cancelReason      String?
+
+  payment           Payment?
+  ratings           Rating[]
+
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([riderId])
+  @@index([driverId])
+  @@index([status])
+  @@index([requestedAt])
+}
+
+model Payment {
+  id                    String        @id @default(cuid())
+  rideId                String        @unique
+  ride                  Ride          @relation(fields: [rideId], references: [id])
+  userId                String
+  user                  User          @relation(fields: [userId], references: [id])
+  stripePaymentIntentId String?       @unique
+  amount                Float
+  currency              String        @default("usd")
+  status                PaymentStatus @default(PENDING)
+  paymentMethod         String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+}
+
+model Rating {
+  id        String   @id @default(cuid())
+  rideId    String
+  ride      Ride     @relation(fields: [rideId], references: [id])
+  raterId   String
+  rater     User     @relation("RaterRatings", fields: [raterId], references: [id])
+  rateeId   String
+  ratee     User     @relation("RateeRatings", fields: [rateeId], references: [id])
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@unique([rideId, raterId])
+  @@index([rateeId])
+}
